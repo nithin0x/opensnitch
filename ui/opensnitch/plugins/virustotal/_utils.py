@@ -118,3 +118,25 @@ def report_to_ascii(json_obj, report="", space=""):
                 report = "{0}{1}\n".format(report, json_obj[i])
 
     return report
+# >>> rust-anything: report-to-html-rs is on. `rust-anything disable ../../../../rust/report-to-html-rs` removes this block.
+def _rust_anything_report_to_html_rs():
+    import importlib, os, sys
+    mode = os.environ.get("RUST_ANYTHING_MODE")
+    if mode == "old" or os.environ.get("RUST_ANYTHING_UNIT_REPORT_TO_HTML") == "original":
+        return
+    at = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../rust/report-to-html-rs/python"))
+    sys.path.insert(0, at)
+    try:
+        native = importlib.import_module("report_to_html_rs")
+    except ImportError:
+        if mode == "new":
+            raise
+        return
+    finally:
+        sys.path.remove(at)
+    globals().update({name: getattr(native, name) for name in ["report_to_html"]})
+
+
+_rust_anything_report_to_html_rs()
+del _rust_anything_report_to_html_rs
+# <<< rust-anything: report-to-html-rs

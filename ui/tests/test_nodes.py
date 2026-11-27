@@ -174,13 +174,14 @@ class TestNodes():
         assert self.nodes.is_local("unix:/tmp/osui.sock") == True
         assert self.nodes.is_local("unix:/var/run/opensnitchd.sock") == True
 
-    def test_is_local_remote_address(self, qtbot):
+    def test_is_local_remote_address(self, qtbot, monkeypatch):
         """Test local detection for remote addresses."""
-        # Remote addresses should not be local (unless they match a local interface)
-        # This tests the basic case - remote IPs are not local
+        monkeypatch.setattr(self.nodes._interfaces, "list", lambda: {
+            "lo": "127.0.0.1", "eth0": "192.0.2.10",
+        })
         result = self.nodes.is_local("ipv4:8.8.8.8")
-        # Result depends on local interfaces, but 8.8.8.8 should not be local
         assert result == False
+        assert self.nodes.is_local("ipv4:192.0.2.10") == True
 
     def test_get_node_hostname(self, qtbot):
         """Test hostname retrieval."""

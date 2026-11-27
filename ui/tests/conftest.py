@@ -3,7 +3,7 @@
 # This file sets up Qt and database before tests run.
 
 import pytest
-from PyQt6 import QtWidgets
+from PyQt6 import QtCore, QtWidgets
 from unittest.mock import patch
 from queue import Queue
 
@@ -36,16 +36,31 @@ def init_test_environment():
     _initialized = True
 
 @pytest.fixture(scope="session")
-def qapp():
-    """Create QApplication for the entire test session."""
+def qapp(tmp_path_factory):
+    """Create QApplication with temporary settings for the test session."""
+    config_dir = str(tmp_path_factory.mktemp("opensnitch-config"))
+    original_format = QtCore.QSettings.defaultFormat()
+    QtCore.QSettings.setDefaultFormat(QtCore.QSettings.Format.IniFormat)
+    QtCore.QSettings.setPath(
+        QtCore.QSettings.Format.IniFormat,
+        QtCore.QSettings.Scope.UserScope,
+        config_dir,
+    )
+
     app = QtWidgets.QApplication.instance()
     if app is None:
         app = QtWidgets.QApplication([])
 
-    # Initialize after QApplication exists
-    init_test_environment()
+    from opensnitch.utils import xdg
 
-    yield app
+    try:
+        with pytest.MonkeyPatch.context() as monkeypatch:
+            monkeypatch.setattr(xdg, "xdg_config_home", config_dir)
+            # Initialize after QApplication exists.
+            init_test_environment()
+            yield app
+    finally:
+        QtCore.QSettings.setDefaultFormat(original_format)
 
 @pytest.fixture
 def qtbot(qapp, qtbot):

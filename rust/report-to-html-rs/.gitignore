@@ -1,0 +1,11 @@
+target/
+*.node
+pkg/
+.rust-anything/
+*.so
+*.pyd
+__pycache__/
+/TASK.md
+/test-inputs.jsonl
+/domain-inputs.jsonl
+/report/

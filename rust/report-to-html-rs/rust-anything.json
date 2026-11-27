@@ -1,0 +1,87 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "ui/opensnitch/plugins/virustotal/_utils.py",
+  "language": "python",
+  "kind": "pyo3",
+  "crate_name": "report-to-html-rs",
+  "exports": [
+    {
+      "name": "report_to_html",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 99,
+      "params": [
+        {
+          "name": "json_obj",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "report",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false,
+          "default": "\"\""
+        },
+        {
+          "name": "spaces",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false,
+          "default": "\"\""
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "get_log_level",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 3,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "get_verdict",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 16,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "get_categories",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 27,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "get_ssl_info",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 34,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "get_dns_records",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 54,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "build_html_report",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 71,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    },
+    {
+      "name": "report_to_ascii",
+      "file": "ui/opensnitch/plugins/virustotal/_utils.py",
+      "line": 105,
+      "reason": "not hot in the profiled run; `go` ports one function"
+    }
+  ]
+}

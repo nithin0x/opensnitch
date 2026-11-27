@@ -2,7 +2,16 @@ GUI unit tests.
 
 We use pytest [0] to pytest-qt [1] to test GUI code.
 
-To run the tests: `cd tests; pytest -v`
+Install `pytest` and `pytest-qt` into the Python environment containing the GUI
+dependencies. From the `ui/` directory, run:
+
+```sh
+QT_QPA_PLATFORM=offscreen PYTEST_QT_API=pyqt6 PYTHONPATH=. python -m pytest tests -v
+```
+
+Settings and autostart files use a temporary directory. Preferences tests reset
+their settings before each case, and network-address tests use fixed interface
+addresses, so they do not depend on the user's configuration or network access.
 
 TODO:
  - test service class (Service.py)

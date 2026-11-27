@@ -1,9 +1,9 @@
 #
 # pytest -v tests/dialogs/test_preferences.py
 #
-import os
-import time
 import json
+from pathlib import Path
+import pytest
 from PyQt6 import QtCore, QtWidgets, QtGui
 
 # Import proto first to avoid circular import issues
@@ -15,20 +15,19 @@ from opensnitch.dialogs.preferences import PreferencesDialog
 
 class TestPreferences():
 
-    def reset_settings(self):
-        try:
-            os.remove(os.environ['HOME'] + "/.config/opensnitch/settings.conf")
-        except Exception:
-            pass
-
-    def setup_method(self):
-        white_icon = QtGui.QIcon("../res/icon-white.svg")
-        self.reset_settings()
-        self.prefs = PreferencesDialog(appicon=white_icon)
+    @pytest.fixture(autouse=True)
+    def preferences(self, qtbot):
+        Config.get().settings.clear()
+        Config.init()
+        icon_path = Path(__file__).resolve().parents[2] / "opensnitch/res/icon-white.svg"
+        self.appicon = QtGui.QIcon(str(icon_path))
+        self.prefs = PreferencesDialog(appicon=self.appicon)
         self.prefs.show()
+        yield
+        self.prefs.close()
 
     def run(self, qtbot):
-        # Dialog already shown via setup_method - click buttons directly without exec()
+        # The fixture shows the dialog; click buttons without another exec().
         # This tests the save logic without modal blocking overhead
         qtbot.mouseClick(self.prefs.applyButton, QtCore.Qt.MouseButton.LeftButton)
         qtbot.mouseClick(self.prefs.acceptButton, QtCore.Qt.MouseButton.LeftButton)
@@ -59,15 +58,17 @@ class TestPreferences():
     def test_save_ui_settings(self, qtbot):
         self.prefs.checkUIRules.setChecked(True)
         self.prefs.comboUIRules.setCurrentIndex(1)
-        self.prefs.checkHideNode.setChecked(False)
-        self.prefs.checkHideProto.setChecked(False)
+        for checkbox in self.prefs.findChildren(QtWidgets.QCheckBox):
+            if checkbox.objectName().startswith("checkHide"):
+                checkbox.setChecked(False)
+        self.prefs.checkHideNode.setChecked(True)
+        self.prefs.checkHideProto.setChecked(True)
 
         self.run(qtbot)
 
         assert self.prefs.cfgMgr.getBool(self.prefs.cfgMgr.DEFAULT_IGNORE_RULES) == True and  self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_IGNORE_TEMPORARY_RULES) == 1
-        cols = self.prefs.cfgMgr.getSettings(Config.STATS_SHOW_COLUMNS)
-        # Column indices changed since original test - just verify columns are saved
-        assert cols is not None and len(cols) > 0
+        cols = self.prefs.cfgMgr.getSettings(Config.STATS_SHOW_COLUMNS + "_connections")
+        assert cols == ["1", "8"]
 
     def test_save_node_settings(self, qtbot, capsys):
         self.prefs.comboNodeAction.setCurrentIndex(Config.ACTION_ALLOW_IDX)
@@ -76,8 +77,8 @@ class TestPreferences():
         self.prefs.checkNodeLogUTC.setChecked(False)
         self.prefs.checkNodeLogMicro.setChecked(True)
         self.prefs.checkInterceptUnknown.setChecked(True)
-        self.prefs.tabWidget.setCurrentIndex(self.prefs.TAB_NODES)
-        self.prefs._node_needs_update = True
+        self.prefs.stackedWidget.setCurrentIndex(self.prefs.TAB_NODES)
+        assert self.prefs.node_needs_update is True
 
         self.run(qtbot)
 
@@ -118,10 +119,19 @@ class TestPreferences():
 #        assert self.prefs.cfgMgr.getSettings(Config.DEFAULT_DB_FILE_KEY) == '/tmp/test.db'
 
     def test_load_ui_settings(self, qtbot, capsys):
-        """ reTest saved settings (load_settings()).
-        On dialog show up the widgets must be configured properly, with the settings
-        configured in previous tests.
-        """
+        """Reopening reloads saved settings and discards unsaved changes."""
+        saved = {
+            Config.DEFAULT_ACTION_KEY: Config.ACTION_ALLOW_IDX,
+            Config.DEFAULT_IGNORE_RULES: True,
+            Config.DEFAULT_IGNORE_TEMPORARY_RULES: 1,
+            Config.DEFAULT_TARGET_KEY: 2,
+            Config.DEFAULT_DURATION_KEY: 4,
+            Config.DEFAULT_POPUP_POSITION: 2,
+            Config.DEFAULT_TIMEOUT_KEY: 30,
+        }
+        for key, value in saved.items():
+            self.prefs.cfgMgr.setSettings(key, value)
+
         self.prefs.checkUIRules.setChecked(False)
         self.prefs.comboUIRules.setCurrentIndex(0)
         self.prefs.comboUITarget.setCurrentIndex(0)
@@ -129,17 +139,8 @@ class TestPreferences():
         self.prefs.checkHideNode.setChecked(True)
         self.prefs.checkHideProto.setChecked(True)
 
-        # This test needs exec() to test the full open/close/reopen lifecycle.
-        # Using 0ms timer - ideally would use open() but kept exec() due to
-        # complexity of testing dialog state after close/reopen.
-        def handle_dialog():
-            qtbot.mouseClick(self.prefs.cancelButton, QtCore.Qt.MouseButton.LeftButton)
-        QtCore.QTimer.singleShot(0, handle_dialog)
-
-        self.prefs.exec()
+        qtbot.mouseClick(self.prefs.cancelButton, QtCore.Qt.MouseButton.LeftButton)
         self.prefs.show()
-
-        print(self.prefs.cfgMgr.getBool(self.prefs.cfgMgr.DEFAULT_IGNORE_RULES))
 
         assert self.prefs.comboUIAction.currentIndex() == Config.ACTION_ALLOW_IDX and self.prefs.comboUIAction.currentText() == Config.ACTION_ALLOW
         assert self.prefs.checkUIRules.isChecked() == True
@@ -162,17 +163,13 @@ class TestPreferences():
         original_timeout = self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_TIMEOUT_KEY, 15)
 
         # Make changes
-        self.prefs.comboUIAction.setCurrentIndex(Config.ACTION_DENY_IDX)
+        changed_action = Config.ACTION_ALLOW_IDX if original_action != Config.ACTION_ALLOW_IDX else Config.ACTION_DROP_IDX
+        self.prefs.comboUIAction.setCurrentIndex(changed_action)
         self.prefs.spinUITimeout.setValue(99)
 
-        # This test needs exec() to verify cancel closes dialog without saving.
-        # Using 0ms timer - ideally would use open() but kept exec() due to
-        # complexity of testing the cancel/discard flow.
-        def handle_dialog():
-            qtbot.mouseClick(self.prefs.cancelButton, QtCore.Qt.MouseButton.LeftButton)
-
-        QtCore.QTimer.singleShot(0, handle_dialog)
-        self.prefs.exec()
+        assert self.prefs.comboUIAction.currentIndex() != original_action
+        assert self.prefs.spinUITimeout.value() != original_timeout
+        qtbot.mouseClick(self.prefs.cancelButton, QtCore.Qt.MouseButton.LeftButton)
 
         # Verify settings were NOT saved
         assert self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_ACTION_KEY) == original_action
@@ -337,8 +334,7 @@ class TestPreferences():
         assert self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_TIMEOUT_KEY) == 45
 
         # Create new dialog instance and verify it loads from config
-        white_icon = QtGui.QIcon("../res/icon-white.svg")
-        prefs2 = PreferencesDialog(appicon=white_icon)
+        prefs2 = PreferencesDialog(appicon=self.appicon)
         qtbot.addWidget(prefs2)
         prefs2.show()
         # Process events to ensure init() runs
@@ -348,16 +344,16 @@ class TestPreferences():
         assert prefs2.comboUIAction.currentIndex() == Config.ACTION_ALLOW_IDX
         assert prefs2.spinUITimeout.value() == 45
 
-    def test_action_deny_setting(self, qtbot):
-        """Test saving deny action."""
+    def test_action_drop_setting(self, qtbot):
+        """Test saving the GUI's drop action."""
         qtbot.addWidget(self.prefs)
 
-        self.prefs.comboUIAction.setCurrentIndex(Config.ACTION_DENY_IDX)
+        self.prefs.comboUIAction.setCurrentIndex(Config.ACTION_DROP_IDX)
 
         self.run(qtbot)
 
-        assert self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_ACTION_KEY) == Config.ACTION_DENY_IDX
-        assert self.prefs.comboUIAction.currentText() == Config.ACTION_DENY
+        assert self.prefs.cfgMgr.getInt(self.prefs.cfgMgr.DEFAULT_ACTION_KEY) == Config.ACTION_DROP_IDX
+        assert self.prefs.comboUIAction.currentText() == Config.ACTION_DROP
 
     def test_action_reject_setting(self, qtbot):
         """Test saving reject action."""
